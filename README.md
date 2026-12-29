@@ -63,3 +63,21 @@ El repositorio incluye [Dockerfile](Dockerfile), [docker/entrypoint.sh](docker/e
    - *(Opcional, solo para el primer despliegue)* `SEED_DATABASE=true` para cargar las categorías, temporadas y criaturas de ejemplo; luego cámbiala a `false`.
 
 > **Nota:** en el plan gratuito de Render el servicio entra en reposo tras 15 minutos sin tráfico (~1 min en despertar) y el disco local es efímero. Para imágenes subidas persistentes, configura un bucket compatible con S3 (ej. Cloudflare R2).
+
+## Importar Criaturas desde Supernatural Wiki (Fandom ES)
+
+El proyecto incluye un comando Artisan que consulta la API pública de **Supernatural Wiki en español** (`https://supernatural.fandom.com/es/api.php`) para importar resúmenes, categorías e imágenes:
+
+```bash
+# Importar la lista curada de criaturas y personajes icónicos
+php artisan supernatural:import
+
+# Simular sin guardar cambios
+php artisan supernatural:import --dry-run
+
+# Importar títulos específicos
+php artisan supernatural:import --titles="Vampiro,Licántropo,Djinn" --category="Monstruos"
+
+# Importar desde una categoría de Fandom ES (como borradores)
+php artisan supernatural:import --fandom-category="Demonios" --category="Demonios" --limit=10 --draft
+```
