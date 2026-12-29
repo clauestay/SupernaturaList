@@ -2,110 +2,79 @@
 
 namespace App\Http\Controllers\Admin;
 
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-
-use App\Season;
-use App\Http\Requests\SeasonStoreRequest;
-use App\Http\Requests\SeasonUpdateRequest;
+use App\Http\Requests\StoreSeasonRequest;
+use App\Http\Requests\UpdateSeasonRequest;
+use App\Models\Season;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class SeasonController extends Controller
 {
+    public function index(): View
+    {
+        Gate::authorize('viewAny', Season::class);
 
-    public function __construc()
-    {
-        $this->middleware('auth');
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $seasons = Season::orderBy('id', 'DESC')->paginate(4);
-        //dd($seasons);
-       
+        $seasons = Season::query()
+            ->withCount('characters')
+            ->orderByRaw('COALESCE(number, id) ASC')
+            ->paginate(15);
+
         return view('admin.seasons.index', compact('seasons'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
+        Gate::authorize('create', Season::class);
+
         return view('admin.seasons.create');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(SeasonStoreRequest $request)
+    public function store(StoreSeasonRequest $request): RedirectResponse
     {
-        $season = Season::create($request->all());
+        $season = Season::query()->create($request->validated());
 
-        return redirect()->route('seasons.edit', $season->id)
-        ->with('info', 'Temporada creada con éxito');
+        return redirect()
+            ->route('admin.seasons.edit', $season)
+            ->with('info', 'Temporada creada con éxito.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(Season $season): View
     {
-        $season = Season::find($id);
+        Gate::authorize('view', $season);
+
+        $season->loadCount('characters');
 
         return view('admin.seasons.show', compact('season'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(Season $season): View
     {
-        $season = Season::find($id);
+        Gate::authorize('update', $season);
 
         return view('admin.seasons.edit', compact('season'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(SeasonUpdateRequest $request, $id)
+    public function update(UpdateSeasonRequest $request, Season $season): RedirectResponse
     {
-        $season = Season::find($id);
+        Gate::authorize('update', $season);
 
-        $season->fill($request->all())->save();
+        $season->update($request->validated());
 
-        return redirect()->route('seasons.edit', $season->id)
-        ->with('info', 'Temporada actualizada con éxito');
+        return redirect()
+            ->route('admin.seasons.edit', $season)
+            ->with('info', 'Temporada actualizada con éxito.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(Season $season): RedirectResponse
     {
-        Season::find($id)->delete();
+        Gate::authorize('delete', $season);
 
-        return back()->with('info', 'Temporada Eliminada correctamente');
+        $season->delete();
+
+        return redirect()
+            ->route('admin.seasons.index')
+            ->with('info', 'Temporada eliminada correctamente.');
     }
 }

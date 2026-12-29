@@ -2,177 +2,146 @@
 
 namespace App\Http\Controllers\Admin;
 
-use Illuminate\Http\Request;
+use App\Enums\CharacterStatus;
 use App\Http\Controllers\Controller;
-
-use App\Character;
-use App\Category;
-use App\Season;
-use App\Http\Requests\CharacterStoreRequest;
-use App\Http\Requests\CharacterUpdateRequest;
-
+use App\Http\Requests\StoreCharacterRequest;
+use App\Http\Requests\UpdateCharacterRequest;
+use App\Models\Category;
+use App\Models\Character;
+use App\Models\Season;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 class CharacterController extends Controller
 {
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', Character::class);
 
-    public function __construc()
-    {
-        $this->middleware('auth');
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $characters = Character::orderBy('id', 'DESC')
-        ->where('user_id', auth()->user()->id)
-        ->paginate();
-        //dd($Categories); ->listar
-       
-        return view('admin.characters.index', compact('characters'));
-    }
+        $user = $request->user();
+        $search = $request->string('search')->trim()->toString();
+        $status = $request->string('status')->trim()->toString();
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
-    {
-        $categories = Category::orderBy('name', 'ASC')->pluck('name', 'id');
-        $seasons = Season::orderBy('name', 'ASC')->get();
-        //$seasons = Season::all();
-        //dd($seasons);
-        return view('admin.characters.create', compact('categories', 'seasons'));
+        $characters = Character::query()
+            ->with(['category', 'user'])
+            ->when(! $user->isAdmin(), fn ($q) => $q->where('user_id', $user->id))
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($inner) use ($search): void {
+                    $inner->where('name', 'like', "%{$search}%")
+                        ->orWhere('slug', 'like', "%{$search}%");
+                });
+            })
+            ->when(
+                in_array($status, [CharacterStatus::Published->value, CharacterStatus::Draft->value], true),
+                fn ($q) => $q->where('status', $status)
+            )
+            ->latest('id')
+            ->paginate(12)
+            ->withQueryString();
+
+        return view('admin.characters.index', [
+            'characters' => $characters,
+            'search' => $search,
+            'status' => $status,
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(CharacterStoreRequest $request)
+    public function create(): View
     {
-        $character= Character::create($request->all());
+        Gate::authorize('create', Character::class);
 
-        //imagen
-        if($request->hasFile('file')){
-            $file = $request->file('file');
-            $nombre = time().$file->getClientOriginalName();
-            $file->move(public_path().'/images/', $nombre);
+        return view('admin.characters.create', [
+            'categories' => Category::query()->orderBy('name')->get(),
+            'seasons' => Season::query()->orderByRaw('COALESCE(number, id) ASC')->get(),
+        ]);
+    }
 
-            $character->file = $nombre;
-            $character->save();
+    public function store(StoreCharacterRequest $request): RedirectResponse
+    {
+        $data = $request->safe()->except(['seasons', 'file']);
+
+        if ($request->hasFile('file')) {
+            $data['file'] = $request->file('file')->store('characters', 'public');
         }
-        //if($request->file('file')){
-            //$path = Storage::disk('public')->put('image', $request->file('file'));
-            //$character->fill(['file' => asset($path)])->save();
-        //}
 
-        //seasons
-        $character->seasons()->attach($request->get('seasons'));
+        $character = $request->user()->characters()->create($data);
+        $character->seasons()->sync($request->validated('seasons'));
 
-        return redirect()->route('characters.index', $character->id)
-        ->with('info', 'Personaje creado con éxito');
+        return redirect()
+            ->route('admin.characters.index')
+            ->with('info', 'Criatura creada con éxito.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(Character $character): View
     {
-        $character= Character::find($id);
-        $this->authorize('pass', $character);
+        Gate::authorize('view', $character);
+
+        $character->load(['category', 'seasons', 'user']);
 
         return view('admin.characters.show', compact('character'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(Character $character): View
     {
-        $categories = Category::orderBy('name', 'ASC')->pluck('name', 'id');
-        $seasons = Season::orderBy('name', 'ASC')->get();
+        Gate::authorize('update', $character);
 
-        //dueño del personaje?
-        $character = Character::find($id);
-        $this->authorize('pass', $character);
+        $character->load('seasons');
 
-        return view('admin.characters.edit', compact('character', 'categories', 'seasons'));
+        return view('admin.characters.edit', [
+            'character' => $character,
+            'categories' => Category::query()->orderBy('name')->get(),
+            'seasons' => Season::query()->orderByRaw('COALESCE(number, id) ASC')->get(),
+        ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(CharacterUpdateRequest $request, $id)
+    public function update(UpdateCharacterRequest $request, Character $character): RedirectResponse
     {
-        $character= Character::find($id);
+        Gate::authorize('update', $character);
 
-        //seleccionando imagen anterior
-        $ImageToDelete = $character->file;
+        $data = $request->safe()->except(['seasons', 'file', 'remove_file']);
 
-        $this->authorize('pass', $character);
-
-        $character->fill($request->all())->save();
-
-        if($request->hasFile('file')){
-            $file = $request->file('file');
-            $nombre = time().$file->getClientOriginalName();
-            $file->move(public_path().'/images/', $nombre);
-
-            //asignando imagen a la ruta donde esta almacenada para eliminarla
-            $file_path = public_path().'/images/'.$ImageToDelete;
-            \File::delete($file_path);
-
-            $character->file = $nombre;
-            $character->save();
+        if ($request->boolean('remove_file') && ! $request->hasFile('file')) {
+            $this->deleteStoredImage($character->file);
+            $data['file'] = null;
         }
 
-        //imagen
-        // if($request->file('file')){
-        //     $path = Storage::disk('public')->put('image', $request->file('file'));
-        //     $character->fill(['file' => asset($path)])->save();
-        // }
+        if ($request->hasFile('file')) {
+            $this->deleteStoredImage($character->file);
+            $data['file'] = $request->file('file')->store('characters', 'public');
+        }
 
-        //seasons
-        $character->seasons()->sync($request->get('seasons'));
+        $character->update($data);
+        $character->seasons()->sync($request->validated('seasons'));
 
-        return redirect()->route('characters.edit', $character->id)
-        ->with('info', 'Personaje actualizado con éxito');
+        return redirect()
+            ->route('admin.characters.edit', $character)
+            ->with('info', 'Criatura actualizada con éxito.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(Character $character): RedirectResponse
     {
-        //Character::find($id)->delete();
-        $character = Character::find($id);
-        $file_path = public_path().'/images/'.$character->file;
-        \File::delete($file_path);
+        Gate::authorize('delete', $character);
+
+        $this->deleteStoredImage($character->file);
         $character->delete();
 
-        
-        $this->authorize('pass', $character);
+        return redirect()
+            ->route('admin.characters.index')
+            ->with('info', 'Criatura eliminada correctamente.');
+    }
 
-        return back()->with('info', 'Personaje Eliminado correctamente');
+    private function deleteStoredImage(?string $path): void
+    {
+        if (! $path || Str::startsWith($path, ['http://', 'https://'])) {
+            return;
+        }
+
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 }
