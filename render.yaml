@@ -15,7 +15,7 @@ services:
       - key: APP_DEBUG
         value: "false"
       - key: APP_KEY
-        generateValue: true
+        sync: false
       - key: APP_LOCALE
         value: es
       - key: APP_FALLBACK_LOCALE
