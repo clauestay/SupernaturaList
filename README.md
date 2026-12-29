@@ -50,3 +50,16 @@ Solo para entornos de desarrollo local tras ejecutar `php artisan migrate --seed
 vendor/bin/pint --test
 php artisan test
 ```
+
+## Despliegue Gratuito (Render + Neon/Supabase)
+
+El repositorio incluye [Dockerfile](Dockerfile), [docker/entrypoint.sh](docker/entrypoint.sh) y [render.yaml](render.yaml) listos para desplegar gratis en **Render**:
+
+1. Crea una base de datos PostgreSQL gratuita en **Neon** o **Supabase** y copia su cadena de conexión (`postgresql://...`).
+2. En **Render**, crea un nuevo **Blueprint** (o **Web Service → Docker**) conectado a este repositorio.
+3. Configura las variables de entorno pendientes:
+   - `DB_URL`: cadena de conexión de Neon/Supabase.
+   - `APP_URL`: la URL pública asignada por Render (ej. `https://supernaturalist.onrender.com`).
+   - *(Opcional, solo para el primer despliegue)* `SEED_DATABASE=true` para cargar las categorías, temporadas y criaturas de ejemplo; luego cámbiala a `false`.
+
+> **Nota:** en el plan gratuito de Render el servicio entra en reposo tras 15 minutos sin tráfico (~1 min en despertar) y el disco local es efímero. Para imágenes subidas persistentes, configura un bucket compatible con S3 (ej. Cloudflare R2).
