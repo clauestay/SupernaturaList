@@ -1,32 +1,41 @@
 <?php
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| contains the "web" middleware group. Now create something great!
-|
-*/
+use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CharacterController;
+use App\Http\Controllers\Admin\SeasonController;
+use App\Http\Controllers\Web\PageController;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
-Route::redirect('/', 'index'); 
+// Public encyclopedia routes
+Route::get('/', [PageController::class, 'index'])->name('home');
+Route::redirect('/index', '/', 301);
+Route::get('/criaturas/{character:slug}', [PageController::class, 'character'])->name('character.show');
+Route::get('/categorias/{category:slug}', [PageController::class, 'category'])->name('category.show');
+Route::get('/temporadas/{season:slug}', [PageController::class, 'season'])->name('season.show');
 
+// Authenticated admin & contributor area
+Route::middleware(['auth'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function (): void {
+        Route::resource('characters', CharacterController::class);
 
+        Route::post('/markdown-preview', function (Request $request): JsonResponse {
+            $markdown = (string) $request->input('markdown', '');
 
-Auth::routes();
+            return response()->json([
+                'html' => Str::markdown($markdown, [
+                    'html_input' => 'strip',
+                    'allow_unsafe_links' => false,
+                ]),
+            ]);
+        })->name('markdown.preview');
 
-//web
-Route::get('/index', 'Web\PageController@index')->name('index');
-Route::get('/index/{slug}', 'Web\PageController@character')->name('character');
-Route::get('/categoria/{slug}', 'Web\PageController@category')->name('category');
-Route::get('/temporada/{slug}', 'Web\PageController@season')->name('season');
-
-
-//admin
-Route::resource('seasons', 'Admin\SeasonController');
-Route::resource('categories', 'Admin\CategoryController');
-Route::resource('characters', 'Admin\CharacterController');
-
-
+        Route::middleware(['admin'])->group(function (): void {
+            Route::resource('categories', CategoryController::class);
+            Route::resource('seasons', SeasonController::class);
+        });
+    });

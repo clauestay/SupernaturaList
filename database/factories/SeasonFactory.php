@@ -1,14 +1,28 @@
 <?php
 
-/* @var $factory \Illuminate\Database\Eloquent\Factory */
+namespace Database\Factories;
 
-use App\Model;
-use Faker\Generator as Faker;
+use App\Models\Season;
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
-$factory->define(App\Season::class, function (Faker $faker) {
-    $title = $faker->unique()->word(5);
-    return [
-        'name' => $title,
-        'slug' => str_slug($title),
-    ];
-});
+/**
+ * @extends Factory<Season>
+ */
+class SeasonFactory extends Factory
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        $number = fake()->unique()->numberBetween(1, 99);
+        $name = "Temporada {$number}";
+
+        return [
+            'number' => $number,
+            'name' => $name,
+            'slug' => Str::slug($name),
+        ];
+    }
+}

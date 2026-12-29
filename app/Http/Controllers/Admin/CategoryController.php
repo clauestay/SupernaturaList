@@ -2,110 +2,79 @@
 
 namespace App\Http\Controllers\Admin;
 
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-
-use App\Category;
-use App\Http\Requests\CategoryStoreRequest;
-use App\Http\Requests\CategoryUpdateRequest;
+use App\Http\Requests\StoreCategoryRequest;
+use App\Http\Requests\UpdateCategoryRequest;
+use App\Models\Category;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class CategoryController extends Controller
 {
+    public function index(): View
+    {
+        Gate::authorize('viewAny', Category::class);
 
-    public function __construc()
-    {
-        $this->middleware('auth');
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $categories = Category::orderBy('id', 'DESC')->paginate(4);
-        //dd($Categories); ->listar
-       
+        $categories = Category::query()
+            ->withCount('characters')
+            ->orderBy('name')
+            ->paginate(12);
+
         return view('admin.categories.index', compact('categories'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
+        Gate::authorize('create', Category::class);
+
         return view('admin.categories.create');
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(CategoryStoreRequest $request)
+    public function store(StoreCategoryRequest $request): RedirectResponse
     {
-        $category = Category::create($request->all());
+        $category = Category::query()->create($request->validated());
 
-        return redirect()->route('categories.edit', $category->id)
-        ->with('info', 'Categoria creada con éxito');
+        return redirect()
+            ->route('admin.categories.edit', $category)
+            ->with('info', 'Categoría creada con éxito.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function show(Category $category): View
     {
-        $category = Category::find($id);
+        Gate::authorize('view', $category);
+
+        $category->loadCount('characters');
 
         return view('admin.categories.show', compact('category'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
+    public function edit(Category $category): View
     {
-        $category = Category::find($id);
+        Gate::authorize('update', $category);
 
         return view('admin.categories.edit', compact('category'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(CategoryUpdateRequest $request, $id)
+    public function update(UpdateCategoryRequest $request, Category $category): RedirectResponse
     {
-        $category = Category::find($id);
+        Gate::authorize('update', $category);
 
-        $category->fill($request->all())->save();
+        $category->update($request->validated());
 
-        return redirect()->route('categories.edit', $category->id)
-        ->with('info', 'Categoria actualizada con éxito');
+        return redirect()
+            ->route('admin.categories.edit', $category)
+            ->with('info', 'Categoría actualizada con éxito.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
+    public function destroy(Category $category): RedirectResponse
     {
-        Category::find($id)->delete();
+        Gate::authorize('delete', $category);
 
-        return back()->with('info', 'Categoria Eliminada correctamente');
+        $category->delete();
+
+        return redirect()
+            ->route('admin.categories.index')
+            ->with('info', 'Categoría eliminada correctamente.');
     }
 }

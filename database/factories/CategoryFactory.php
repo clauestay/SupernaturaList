@@ -1,15 +1,27 @@
 <?php
 
-/* @var $factory \Illuminate\Database\Eloquent\Factory */
+namespace Database\Factories;
 
-use App\Model;
-use Faker\Generator as Faker;
+use App\Models\Category;
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
-$factory->define(App\Category::class, function (Faker $faker) {
-    $title = $faker->sentence(4);
-    return [
-        'name' => $title,
-        'slug' => str_slug($title),
-        'body' => $faker->text(500),
-    ];
-});
+/**
+ * @extends Factory<Category>
+ */
+class CategoryFactory extends Factory
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        $name = ucfirst(fake()->unique()->words(2, true));
+
+        return [
+            'name' => $name,
+            'slug' => Str::slug($name).'-'.fake()->unique()->numberBetween(1, 9999),
+            'body' => fake()->paragraph(),
+        ];
+    }
+}
