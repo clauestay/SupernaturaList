@@ -15,10 +15,24 @@ chown -R www-data:www-data storage bootstrap/cache
 php artisan storage:link || true
 
 # Run database migrations if DB connection is configured
+# Neon's -pooler (PgBouncer) endpoint can abort DDL transactions during migrations,
+# so automatically use the direct host for migrate/seed when present.
 if [ -n "${DB_URL:-}" ] || [ -n "${DB_HOST:-}" ] || [ "${DB_CONNECTION:-}" = "sqlite" ]; then
-    php artisan migrate --force
-    if [ "${SEED_DATABASE:-false}" = "true" ]; then
-        php artisan db:seed --force
+    MIGRATE_DB_URL="${DB_URL:-}"
+    if [[ "${MIGRATE_DB_URL}" == *"-pooler."* ]]; then
+        MIGRATE_DB_URL="${MIGRATE_DB_URL/-pooler./.}"
+    fi
+
+    if [ -n "${MIGRATE_DB_URL}" ]; then
+        DB_URL="${MIGRATE_DB_URL}" php artisan migrate --force
+        if [ "${SEED_DATABASE:-false}" = "true" ]; then
+            DB_URL="${MIGRATE_DB_URL}" php artisan db:seed --force
+        fi
+    else
+        php artisan migrate --force
+        if [ "${SEED_DATABASE:-false}" = "true" ]; then
+            php artisan db:seed --force
+        fi
     fi
 fi
 
